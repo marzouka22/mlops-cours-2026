@@ -76,3 +76,15 @@ Mode d'emploi (à garder en tête du fichier) :
 - Rapports HTML visibles dans l'UI KFP (clic sur l'artefact orange) et téléchargés depuis le SeaweedFS interne.
 
 **Contrainte 8 Go de RAM :** étapes 1 à 3 et 5 à 6.3 faites en local avec Kubeflow en pause ; Kubeflow réveillé seulement pour les runs, un run à la fois, Airflow arrêté.
+
+## Lab 4 — Packaging (26 déc. 2026) — make check-m4 = 16/16
+
+**Objectif :** transformer `scoring-model@champion` (v12) en image Docker optimisée, scannée et poussée sur `localhost:5001/scoring-api:1.0.0`.
+
+- **ONNX** : export de 11,1 kB (prétraitement inclus dans le graphe), écart maximal avec scikit-learn de 8,7e-08 sur 200 lignes, 100 % de décisions identiques au seuil 0,318.
+- **API FastAPI** : schéma généré depuis `dataset.yaml` (20 colonnes), erreur 422 sur requête invalide, `/health`, `/metadata`, `/predict` par lots.
+- **Images** (docker image inspect) : naïve 2 211 Mo (root, `.env` embarqué !), BentoML 1 415 Mo, **optimisée 429 Mo** (multi-stage, slim, non-root UID 10001, HEALTHCHECK, labels MLflow).
+- **Problème rencontré** : avec le stockage containerd de Docker, la taille compte compressé + décompressé (536 Mo > 500). Correctif : `pip install --no-compile` et suppression des dossiers `tests/` et `__pycache__` dans le stage builder, d'où 429 Mo.
+- **Benchmark** (1 000 appels) : scikit-learn P50 3,13 ms, ONNX 0,064 ms (× 48,9), lot de 100 : 0,27 ms.
+- **Sécurité** : Trivy HIGH+CRITICAL naïve 423 (7 CRITICAL), BentoML 178 (4), optimisée 53 (0 CRITICAL) ; ModelScan : ONNX sans problème, pickle piégé détecté en CRITICAL (`posix.system`).
+- **Registry** : push, suppression, pull, puis `/health` OK, comme sur un autre poste.
