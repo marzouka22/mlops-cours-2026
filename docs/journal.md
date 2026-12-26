@@ -52,3 +52,27 @@ Mode d'emploi (à garder en tête du fichier) :
 - DAG Airflow scoring_dag (KubernetesPodOperator, même image) : run réussi en 53 s, champion v8 (launched_by=airflow) ; rapport comparatif reports/rapport-m2.md.
 - PC 8 Go : swap 12 Go, KFP mis en pause (scale --replicas=0) pendant Airflow ; make check-m2 avec Airflow arrêté.
 - Piège : un nouveau DAG n'est lu qu'après ~5 min → airflow dags reserialize.
+
+## Lab 3 — Validation (24 nov. et 26 déc. 2026) — make check-m3 = 20/20
+
+**Objectif :** ajouter 3 gates bloquants au pipeline KFP : ingest → validate_data → prepare → detect_drift → train → evaluate + validate_model → register.
+
+**Gate 1 : contrat de données (Great Expectations 1.23.2)**
+- Suite `scoring_contract` de 67 expectations, générée depuis `dataset.yaml` et versionnée dans `gx/`.
+- Données propres : 0 échec. Données avec 20 durées négatives : 1 échec. Corruption simulée : 3 échecs (duration ×100, checking_status « INCONNU », credit_risk vide).
+- Sur le cluster : run `bad-data-test-1` FAILED, `validate-data` en rouge et `prepare-features` jamais lancé (fail-fast).
+
+**Gate 2 : drift (KS/χ² + PSI, Evidently 0.7.23)**
+- Entraînement contre test : 0/21 colonnes. Evidently seul (p-value) signale 2 faux positifs (purpose, employment) ; le PSI (0,07 < 0,25) les écarte.
+- Nouvelle clientèle simulée (montants ×1,4, durées ×1,3, âge −8) : GX passe toujours, mais le drift en détecte 3/21 : duration (PSI 0,889), age (0,781), credit_amount (0,398).
+- Leçon : un test statistique doit toujours être accompagné d'une mesure de magnitude.
+
+**Gate 3 : validation du modèle (Evidently + pytest)**
+- 8 tests comportementaux (performance minimale, sous-groupes, invariance residence_since, directionnels credit_amount et duration) : 8 passed.
+- Evidently : ROC AUC 0,827 ± 0,165 (pas de sur-apprentissage) et ≥ 0,70. Résultat : 0 échec sur 10, modèle validé.
+
+**Sur le cluster (image 1.2.0)**
+- `scoring-run-3gates` : les 8 étapes sont vertes. `drift-demo-1` : drift signalé sans bloquer.
+- Rapports HTML visibles dans l'UI KFP (clic sur l'artefact orange) et téléchargés depuis le SeaweedFS interne.
+
+**Contrainte 8 Go de RAM :** étapes 1 à 3 et 5 à 6.3 faites en local avec Kubeflow en pause ; Kubeflow réveillé seulement pour les runs, un run à la fois, Airflow arrêté.
