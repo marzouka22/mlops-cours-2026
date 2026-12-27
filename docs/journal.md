@@ -88,3 +88,12 @@ Mode d'emploi (à garder en tête du fichier) :
 - **Benchmark** (1 000 appels) : scikit-learn P50 3,13 ms, ONNX 0,064 ms (× 48,9), lot de 100 : 0,27 ms.
 - **Sécurité** : Trivy HIGH+CRITICAL naïve 423 (7 CRITICAL), BentoML 178 (4), optimisée 53 (0 CRITICAL) ; ModelScan : ONNX sans problème, pickle piégé détecté en CRITICAL (`posix.system`).
 - **Registry** : push, suppression, pull, puis `/health` OK, comme sur un autre poste.
+
+## Lab 5 — Serving KServe (26-27 déc. 2026)
+
+- `make kserve` : Knative 1.23 + Kourier (NodePort 30080) + cert-manager + KServe 0.21. **Bug** : échec final sur la config LLM `kserve-config-llm-worker-data-parallel` (webhook) ; fin faite à la main (contrôleurs LLM à 0, metrics-server v0.9.0).
+- ISVC `scoring-model` (image 1.0.0) READY en 9 s ; `/predict` identique au Lab 4 ; seuil 0,3182 = MLflow (v12).
+- Autoscaling KPA (rps, cible 200, 0 à 5 pods) : scale-to-zero, démarrage à froid 5,46 s contre 0,003 s à chaud.
+- Locust : 100 users → 470 RPS, P99 43 ms ; 500 → 1 143 RPS, P99 320 ms ; 1 000 → 1 160 RPS, P99 690 ms (saturation vers 1 150 RPS, 5 pods).
+- Canary v2.0.0 (route `/version`) : 178/22 sur 200 requêtes, puis promotion à 100 %.
+- 8 Go de RAM : KFP en pause et Airflow arrêté ; au pire 4,5 Gi utilisés pendant le stress test.
