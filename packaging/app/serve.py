@@ -288,3 +288,6 @@ def predict(req: PredictRequest):
                 for p, d in zip(proba, decisions, strict=True)
             ],
         )
+
+
+# Lab 7 : version déployée en canary et analysée par les métriques
