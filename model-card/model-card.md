@@ -229,10 +229,12 @@ sur 6 à 12 personnes : non concluants.
 
 - **AI Act (règlement UE 2024/1689)** : l'évaluation de la solvabilité et l'établissement d'une
   note de crédit des personnes physiques relèvent de l'annexe III, point 5 b) : système d'IA à
-  **haut risque**. Obligations applicables à partir du 2 août 2026 (calendrier initial du
-  règlement, à vérifier selon l'état des reports en cours) : gestion des risques, gouvernance des
-  données, documentation technique, journalisation, transparence, contrôle humain, exactitude,
-  robustesse et cybersécurité.
+  **haut risque**. Le règlement « Digital Omnibus » (UE) 2026/1744 (JO du 24 juillet 2026, en
+  vigueur le 27 juillet 2026) a reporté les obligations des systèmes de l'annexe III au
+  **2 décembre 2027** (au lieu du 2 août 2026) : gestion des risques, gouvernance des données,
+  documentation technique, journalisation, transparence, contrôle humain, exactitude,
+  robustesse et cybersécurité. La directive (UE) 2023/2225 sur le crédit aux consommateurs
+  s'applique dès le 20 novembre 2026 (droit à une intervention humaine).
 - **RGPD art. 22** : un refus de crédit fondé sur ce score est une décision automatisée produisant
   des effets juridiques (CJUE, C-634/21 *SCHUFA*, 7 décembre 2023) : intervention humaine,
   droit de contester et explication compréhensible de la logique (CJUE, C-203/22, 27 février
