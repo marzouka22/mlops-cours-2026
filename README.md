@@ -10,6 +10,42 @@ une brique, et le résultat final est votre mini-projet.
 > (chacun crée le sien). Ajoutez votre partenaire et l'enseignant comme collaborateurs.
 > Détails : Lab 0, étape 3.
 
+## Projet en ligne
+
+| | |
+|---|---|
+| **URL** | https://scoring-api-954660959573.europe-west1.run.app |
+| **Essayer depuis un téléphone** | https://scoring-api-954660959573.europe-west1.run.app/docs (`POST /predict` > *Try it out*) |
+| **Fournisseur** | Google Cloud Run, région `europe-west1` (Belgique), projet `mlops-scoring-519322` |
+| **Image** | `ghcr.io/marzouka22/mlops-cours-2026/scoring-api:2.1.13` (publiée par la CI, modèle v14 = `@champion`) |
+| **Décision** | [ADR-0001](docs/adr/0001-deploiement-cloud-run.md) |
+
+Le service descend à zéro instance sans trafic : la première requête peut prendre quelques
+secondes (démarrage à froid).
+
+**Procédure de déploiement** (Cloud Shell ou poste avec `gcloud`) :
+
+```bash
+gcloud run deploy scoring-api \
+  --image ghcr.io/marzouka22/mlops-cours-2026/scoring-api:<tag> \
+  --region europe-west1 --project mlops-scoring-519322 \
+  --port 8000 --startup-probe tcpSocket.port=8000,timeoutSeconds=240,periodSeconds=240,failureThreshold=1 \
+  --allow-unauthenticated --cpu 1 --memory 512Mi --min-instances 0 --max-instances 3
+```
+
+Pré-requis : le package GHCR `scoring-api` est public ; un budget avec alertes est configuré
+sur le compte de facturation ; aucun identifiant cloud n'est stocké dans le dépôt.
+
+**Vérification :**
+
+```bash
+URL=https://scoring-api-954660959573.europe-west1.run.app
+curl -fsS "$URL/health"
+curl -fsS "$URL/metadata"
+uv run python packaging/sample_request.py > /tmp/request.json
+curl -fsS -X POST "$URL/predict" -H "Content-Type: application/json" -d @/tmp/request.json
+```
+
 ## Démarrage
 
 ```bash
