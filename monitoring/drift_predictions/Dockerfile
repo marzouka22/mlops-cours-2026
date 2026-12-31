@@ -1,11 +1,11 @@
 # Image du job prediction-monitor (extension drift-predictions). Contexte = RACINE du repo :
-#   docker build -f monitoring/drift_predictions/Dockerfile -t localhost:5001/prediction-monitor:1.0.0 .
+#   docker build -f monitoring/drift_predictions/Dockerfile -t localhost:5001/prediction-monitor:1.0.1 .
 # Elle embarque dataset.yaml et la référence des scores (make_reference.py, versionnée).
 FROM python:3.12-slim AS builder
 WORKDIR /build
 COPY monitoring/drift_predictions/requirements.txt .
 RUN pip install --no-cache-dir --no-compile --target=/deps -r requirements.txt \
-    && find /deps -depth -type d \( -name tests -o -name __pycache__ \) -exec rm -rf {} +
+    && find /deps -depth -type d \( -name __pycache__ \) -exec rm -rf {} +
 
 FROM python:3.12-slim AS runtime
 RUN groupadd --gid 10001 ml \
