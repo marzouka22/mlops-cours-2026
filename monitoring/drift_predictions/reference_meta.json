@@ -1,0 +1,8 @@
+{
+  "model_version": "14",
+  "threshold": 0.3182,
+  "rows": 200,
+  "positive_rate": 0.585,
+  "roc_auc": 0.8026,
+  "cost_per_decision": 0.525
+}
