@@ -10,7 +10,7 @@ resources:
 images:
   - name: scoring-api
     newName: ghcr.io/marzouka22/mlops-cours-2026/scoring-api
-    newTag: "2.1.13"
+    newTag: "2.1.17"
 patches:
   - path: canary.yaml
   # Lab 8 : identité minimale de l'API (ServiceAccount de k8s/rbac-scoring.yaml).
