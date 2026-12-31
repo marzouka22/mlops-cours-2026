@@ -235,3 +235,15 @@ def test_degradation_needs_enough_labels():
     reasons = monitor.degraded(bad, ref)
     assert len(reasons) == 2
     assert monitor.degraded({"labeled": 500, "roc_auc": 0.79, "cost_per_decision": 0.55}, ref) == []
+
+
+def test_archive_keys_are_filtered_by_their_timestamp():
+    keys = [
+        "predictions/dt=2026-12-31/predictions-150003.csv",
+        "predictions/dt=2026-12-31/predictions-153003.csv",
+        "predictions/dt=2026-12-31/notes.txt",
+    ]
+    assert predmon.archive_stamp(keys[1]) == datetime(2026, 12, 31, 15, 30, 3, tzinfo=UTC)
+    assert predmon.archive_stamp(keys[2]) is None
+    since = datetime(2026, 12, 31, 15, 20, tzinfo=UTC)
+    assert predmon.recent_archive_keys(keys, since) == [keys[1]]

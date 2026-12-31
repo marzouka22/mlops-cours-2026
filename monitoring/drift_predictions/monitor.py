@@ -18,7 +18,7 @@ import json
 import os
 import sys
 import time
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from urllib.parse import urlparse
 
@@ -42,7 +42,8 @@ LOKI_QUERY = env(
 )
 WINDOWS = [int(w) for w in env("WINDOWS", "15,60").split(",")]
 MIN_ROWS = int(env("MIN_ROWS", "200"))  # en dessous, le PSI n'est pas fiable : on attend
-MAX_ROWS = int(env("MAX_ROWS", "20000"))
+MAX_ROWS = int(env("MAX_ROWS", "100000"))  # 60 min à 20 req/s = 72 000 lignes
+ARCHIVE_MINUTES = float(env("ARCHIVE_MINUTES", "10"))  # > période du CronJob (5 min)
 DRIFT_THRESHOLD = float(env("DRIFT_THRESHOLD", "0.25"))
 REFERENCE_PATH = env("REFERENCE_PATH", str(HERE / "reference_scores.csv"))
 REFERENCE_META = env("REFERENCE_META", str(HERE / "reference_meta.json"))
@@ -85,6 +86,8 @@ def fetch_from_loki(minutes: int) -> pd.DataFrame:
             end_ns = min(int(ts) for ts, _ in entries) - 1
             if len(entries) < 5000:
                 break
+    if len(lines) >= MAX_ROWS:
+        print(f"Attention : MAX_ROWS={MAX_ROWS} atteint, la plus longue fenêtre est tronquée")
     return predmon.parse_prediction_lines(lines)
 
 
@@ -124,6 +127,9 @@ def read_csvs(uri: str, keys: list[str]) -> pd.DataFrame:
 
 
 def archive(predictions: pd.DataFrame, stamp: datetime) -> str | None:
+    """Archive incrémentale : seulement les ARCHIVE_MINUTES dernières minutes (le chevauchement
+    entre deux passages est dédupliqué par request_id à la relecture)."""
+    predictions = predmon.window(predictions, ARCHIVE_MINUTES, stamp)
     if predictions.empty or not PREDICTIONS_URI:
         return None
     u = urlparse(PREDICTIONS_URI)
@@ -144,14 +150,17 @@ def archive(predictions: pd.DataFrame, stamp: datetime) -> str | None:
 
 
 def archived_predictions(now: datetime) -> pd.DataFrame:
-    """Archive S3 des LOOKBACK_HOURS dernières heures (jours concernés), dédupliquée."""
-    days = sorted({(now - pd.Timedelta(hours=h)).strftime("%Y-%m-%d") for h in (0, LOOKBACK_HOURS)})
+    """Archive S3 des LOOKBACK_HOURS dernières heures, dédupliquée. Seuls les objets écrits
+    dans cette période (plus une marge) sont lus, pas toute la journée."""
+    since = now - timedelta(hours=LOOKBACK_HOURS)
+    days = sorted({d.strftime("%Y-%m-%d") for d in (since, now)})
     keys = [k for d in days for k in list_keys(PREDICTIONS_URI, f"dt={d}/")]
+    keys = predmon.recent_archive_keys(keys, since - timedelta(minutes=ARCHIVE_MINUTES))
     df = read_csvs(PREDICTIONS_URI, keys)
     if df.empty:
         return df
     df = predmon.normalize_predictions(df)
-    return df[df["ts"] >= now - pd.Timedelta(hours=LOOKBACK_HOURS)]
+    return df[df["ts"] >= since]
 
 
 # --- Métriques --------------------------------------------------------------------------

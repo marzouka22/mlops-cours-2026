@@ -1,6 +1,6 @@
 # ADR-0002 — Surveiller les prédictions sans label, puis la performance avec la vérité terrain différée
 
-- **Statut :** proposé
+- **Statut :** accepté (démo du 2026-12-31)
 - **Date :** 2026-12-31
 - **Auteur(s) :** @marzouka22
 - **Relu par :** à faire relire par le partenaire de binôme
@@ -55,7 +55,29 @@ avec label justifie un ré-entraînement. Les seuils viennent de la convention d
   changement de population, même sans perte de qualité (faux positifs à discuter) ; référence
   de 200 demandes seulement ; fenêtres courtes adaptées à la démo, à allonger en production
   (jours, semaines) ; à rouvrir si les fausses alertes de drift dépassent une par semaine.
+- **Ajustements après la démo :** fenêtre de performance réelle ramenée de 6 h à 30 min
+  (`LOOKBACK_HOURS=0.5`) : sur 6 h, les labels de la période dérivée étaient noyés dans les
+  labels normaux ; avec environ 1 200 labels par minute, 30 min restent statistiquement solides.
+  Limite de lecture Loki relevée de 20 000 à 100 000 lignes (la fenêtre « 60 min » ne couvrait
+  que 17 min réelles à 20 req/s) et archive S3 rendue incrémentale (10 min par passage) pour que
+  la relecture de l'historique ne grossisse pas avec la journée.
 - **Vérification :** `tests/test_drift_predictions.py` (identifiant journalisé, PSI, Evidently,
   jointure, ROC AUC égale à scikit-learn, retard des labels, seuils de dégradation) ; démo : une
   dérive injectée déclenche `ScoringPredictionDrift` avant que `ScoringPerformanceDegradation`
   confirme la baisse avec la vérité terrain.
+
+## Résultats de la démo (2026-12-31, heures de Tunis)
+
+Trafic dérivé à 16:11:34 (`age` × 0,6, `credit_amount` × 2,5, 40 % des bons payeurs deviennent
+mauvais payeurs), labels publiés avec 10 min de retard :
+
+| Signal | Avant | Après | Seuil franchi |
+|---|---|---|---|
+| PSI des scores (15 min) | 0,001 | 0,455 | 16:25 (+13,5 min) → `ScoringPredictionDrift` notifiée à 16:30:53 |
+| PSI des décisions (15 min) | 0,000 | 0,037 | jamais (le signal binaire est peu sensible) |
+| Taux de refus | 58,5 % | 67,8 % | non (écart de 9,3 points < 15) |
+| Coût par décision | 0,520 | ≈ 0,97 | 16:30 (+19 min) → `ScoringPerformanceDegradation` notifiée à 16:35:53 |
+| ROC AUC réelle | 0,807 | ≈ 0,66 | 16:40 (+28,5 min) |
+
+La décision est confirmée : l'alerte sans label précède la confirmation par la vérité terrain,
+et le coût métier détecte la dégradation avant la ROC AUC.

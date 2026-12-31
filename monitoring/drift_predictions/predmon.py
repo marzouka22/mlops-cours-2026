@@ -54,6 +54,21 @@ def window(df: pd.DataFrame, minutes: int, now: datetime | None = None) -> pd.Da
     return df[df["ts"] >= now - timedelta(minutes=minutes)]
 
 
+def archive_stamp(key: str) -> datetime | None:
+    """Horodatage d'un objet d'archive `.../dt=AAAA-MM-JJ/predictions-HHMMSS.csv` (UTC)."""
+    try:
+        day = key.split("dt=", 1)[1].split("/", 1)[0]
+        hms = key.rsplit("predictions-", 1)[1].removesuffix(".csv")
+        return datetime.strptime(f"{day} {hms}", "%Y-%m-%d %H%M%S").replace(tzinfo=UTC)
+    except (IndexError, ValueError):
+        return None
+
+
+def recent_archive_keys(keys: list[str], since: datetime) -> list[str]:
+    """Les archives écrites depuis `since` : on ne relit pas toute la journée à chaque passage."""
+    return [k for k in keys if (stamp := archive_stamp(k)) is not None and stamp >= since]
+
+
 # --- Drift des scores et des décisions --------------------------------------------------
 def psi(reference: np.ndarray, current: np.ndarray, bins: int = 10) -> float:
     """Population Stability Index sur des déciles de la référence (même convention que

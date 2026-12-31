@@ -42,3 +42,7 @@ Métriques poussées (job `prediction-monitor`) : `ml_prediction_psi{window,sign
    que la performance réelle est encore celle d'avant (labels en retard).
 4. Dix minutes plus tard, les labels de la période dérivée arrivent : ROC AUC et coût réels se
    dégradent, `ScoringPerformanceDegradation` confirme et peut lancer le ré-entraînement.
+
+Résultats mesurés (31/12/2026) : `ScoringPredictionDrift` notifiée 19 min après le début de la
+dérive, `ScoringPerformanceDegradation` 24 min après (coût 0,52 → 0,97, ROC AUC 0,81 → 0,66).
+Détails : [rapport de l'extension](../../reports/rapport-extension.md).

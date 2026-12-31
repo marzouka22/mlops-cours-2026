@@ -1,7 +1,7 @@
 # Extension drift-predictions : surveillance des prédictions toutes les 5 minutes.
 # Pré-requis (déjà là depuis le Lab 7) : Secret s3-credentials dans le namespace monitoring.
 # Image : docker build -f monitoring/drift_predictions/Dockerfile \
-#   -t localhost:5001/prediction-monitor:1.0.1 . && docker push localhost:5001/prediction-monitor:1.0.0
+#   -t localhost:5001/prediction-monitor:1.0.2 . && docker push localhost:5001/prediction-monitor:1.0.2
 apiVersion: batch/v1
 kind: CronJob
 metadata:
@@ -28,7 +28,7 @@ spec:
             seccompProfile: {type: RuntimeDefault}
           containers:
             - name: monitor
-              image: localhost:5001/prediction-monitor:1.0.1
+              image: localhost:5001/prediction-monitor:1.0.2
               imagePullPolicy: IfNotPresent
               env:
                 - name: AWS_ENDPOINT_URL
@@ -55,7 +55,11 @@ spec:
                   value: "15,60"
                 - name: MIN_ROWS         # PSI non fiable en dessous
                   value: "200"
-                - name: LOOKBACK_HOURS   # historique joint à la vérité terrain
+                - name: MAX_ROWS         # 60 min à 20 req/s = 72 000 prédictions
+                  value: "100000"
+                - name: ARCHIVE_MINUTES  # archive incrémentale (> période du CronJob)
+                  value: "10"
+                - name: LOOKBACK_HOURS   # fenêtre de performance réelle (30 min, cf. ADR-0002)
                   value: "0.5"
                 - name: MIN_LABELS       # performance réelle non fiable en dessous
                   value: "100"

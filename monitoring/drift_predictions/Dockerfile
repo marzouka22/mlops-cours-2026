@@ -1,5 +1,5 @@
 # Image du job prediction-monitor (extension drift-predictions). Contexte = RACINE du repo :
-#   docker build -f monitoring/drift_predictions/Dockerfile -t localhost:5001/prediction-monitor:1.0.1 .
+#   docker build -f monitoring/drift_predictions/Dockerfile -t localhost:5001/prediction-monitor:1.0.2 .
 # Elle embarque dataset.yaml et la référence des scores (make_reference.py, versionnée).
 FROM python:3.12-slim AS builder
 WORKDIR /build
