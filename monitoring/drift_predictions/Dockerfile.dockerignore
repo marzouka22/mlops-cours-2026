@@ -1,0 +1,10 @@
+# Contexte de build minimal : seuls les fichiers copiés par le Dockerfile.
+*
+!dataset.yaml
+!src/__init__.py
+!src/dataset_config.py
+!monitoring/drift_predictions/requirements.txt
+!monitoring/drift_predictions/predmon.py
+!monitoring/drift_predictions/monitor.py
+!monitoring/drift_predictions/reference_scores.csv
+!monitoring/drift_predictions/reference_meta.json

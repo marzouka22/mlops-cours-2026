@@ -13,12 +13,20 @@ Exemples (depuis la racine du repo) :
   uv run python monitoring/traffic.py --mode drift --duration 300
   uv run python monitoring/traffic.py --mode drift --drift age=0.6 --drift credit_amount=2.5
 Par défaut, l'URL et l'en-tête Host viennent de SCORING_URL et ISVC_HOST (Lab 5).
+
+Extension drift-predictions : chaque demande porte un en-tête X-Request-ID. Avec
+--labels-out, le générateur note la vérité terrain de chaque demande envoyée (la cible de
+test.csv), publiée plus tard par monitoring/drift_predictions/ground_truth.py pour simuler
+des défauts de paiement constatés avec retard. --concept-drift P fait passer une part P des
+bons payeurs en mauvais payeurs (le monde change, pas seulement les entrées).
 """
 
 import argparse
 import os
 import sys
 import time
+import uuid
+from datetime import UTC, datetime
 from pathlib import Path
 
 import httpx
@@ -57,6 +65,16 @@ def parse_args(argv=None):
     p.add_argument("--batch", type=int, default=1, help="demandes par requête")
     p.add_argument("--data", default=str(ROOT / "data" / "processed" / "test.csv"))
     p.add_argument("--save", help="écrire les demandes envoyées dans ce CSV")
+    p.add_argument(
+        "--labels-out",
+        help="ajouter à ce CSV la vérité terrain de chaque demande (request_id, label, sent_at)",
+    )
+    p.add_argument(
+        "--concept-drift",
+        type=float,
+        default=0.0,
+        help="part des bons payeurs devenus mauvais payeurs (0 à 1, vérité terrain simulée)",
+    )
     p.add_argument("--seed", type=int, default=42)
     return p.parse_args(argv)
 
@@ -68,6 +86,26 @@ def load_requests(cfg, path: str) -> pd.DataFrame:
     if missing:
         raise SystemExit(f"Colonnes absentes de {path} : {missing}")
     return df[cfg.features]
+
+
+def load_labels(cfg, path: str) -> pd.Series | None:
+    """Vérité terrain (1 = classe positive) alignée sur load_requests, ou None sans cible."""
+    df = pd.read_csv(path)
+    return cfg.encode_target(df[cfg.target]) if cfg.target in df.columns else None
+
+
+def simulate_labels(labels: pd.Series, concept_drift: float, rng) -> pd.Series:
+    """Concept drift : une part des négatifs (bons payeurs) devient positive."""
+    if concept_drift <= 0:
+        return labels
+    flip = (labels == 0) & (rng.random(len(labels)) < concept_drift)
+    return labels.where(~flip, 1)
+
+
+def append_labels(path: str, ids: list[str], labels: pd.Series) -> None:
+    sent_at = datetime.now(UTC).isoformat(timespec="milliseconds")
+    out = pd.DataFrame({"request_id": ids, "label": labels.to_numpy(), "sent_at": sent_at})
+    out.to_csv(path, mode="a", index=False, header=not Path(path).exists())
 
 
 def drift_spec(cfg, args) -> dict[str, str]:
@@ -105,6 +143,9 @@ def main(argv=None) -> int:
     args = parse_args(argv)
     cfg = load_config(ROOT / "dataset.yaml")
     pool = load_requests(cfg, args.data)
+    truth = load_labels(cfg, args.data) if args.labels_out else None
+    if args.labels_out and truth is None:
+        raise SystemExit(f"--labels-out : colonne cible {cfg.target} absente de {args.data}")
     spec = drift_spec(cfg, args)
     rng = np.random.default_rng(args.seed)
     url = args.url.rstrip("/") + "/predict"
@@ -123,11 +164,24 @@ def main(argv=None) -> int:
         try:
             while args.duration <= 0 or time.monotonic() - start < args.duration:
                 tick = time.monotonic()
-                batch = pool.iloc[rng.integers(0, len(pool), size=args.batch)]
-                batch = apply_drift(cfg, batch, spec)
+                idx = rng.integers(0, len(pool), size=args.batch)
+                batch = apply_drift(cfg, pool.iloc[idx], spec)
+                base = uuid.uuid4().hex
                 try:
-                    r = client.post(url, json={"instances": to_instances(batch)})
+                    r = client.post(
+                        url,
+                        json={"instances": to_instances(batch)},
+                        headers={"X-Request-ID": base},
+                    )
                     r.raise_for_status()
+                    if truth is not None:
+                        ids = (
+                            [base]
+                            if args.batch == 1
+                            else [f"{base}-{i}" for i in range(args.batch)]
+                        )
+                        labels = simulate_labels(truth.iloc[idx], args.concept_drift, rng)
+                        append_labels(args.labels_out, ids, labels)
                     preds = r.json()["predictions"]
                     sent += len(preds)
                     positives += sum(p["prediction"] for p in preds)

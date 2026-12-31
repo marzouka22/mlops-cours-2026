@@ -18,6 +18,8 @@ import json
 import logging
 import os
 import sys
+import uuid
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Annotated, Any
 
@@ -209,7 +211,19 @@ def score(rows: list[dict[str, Any]]) -> np.ndarray:
     return proba[:, 1]
 
 
-def observe(rows: list[dict[str, Any]], proba: np.ndarray, decisions: list[int]) -> None:
+def request_ids(base: str, n: int) -> list[str]:
+    """Extension drift-predictions : un identifiant par demande, pour joindre plus tard
+    la prédiction à la vérité terrain (défaut de paiement constaté des mois après).
+    Lot d'une demande : l'identifiant du client tel quel ; lot de n : base-0 ... base-(n-1)."""
+    return [base] if n == 1 else [f"{base}-{i}" for i in range(n)]
+
+
+def observe(
+    rows: list[dict[str, Any]],
+    proba: np.ndarray,
+    decisions: list[int],
+    ids: list[str] | None = None,
+) -> None:
     """Lab 7 : métriques métier + journal JSON des prédictions."""
     for outcome in (0, 1):
         n = decisions.count(outcome)
@@ -221,11 +235,15 @@ def observe(rows: list[dict[str, Any]], proba: np.ndarray, decisions: list[int])
         for row, outcome in zip(rows, decisions, strict=True):
             GROUP_PREDICTIONS.labels(s.column, group_of(s, row[s.column]), str(outcome)).inc()
     if LOG_PREDICTIONS:
-        for row, p, outcome in zip(rows, proba, decisions, strict=True):
+        ids = ids or [uuid.uuid4().hex for _ in rows]
+        ts = datetime.now(UTC).isoformat(timespec="milliseconds")
+        for row, p, outcome, rid in zip(rows, proba, decisions, ids, strict=True):
             prediction_log.info(
                 json.dumps(
                     {
                         "event": "prediction",
+                        "request_id": rid,
+                        "ts": ts,
                         "model_version": MODEL_VERSION,
                         "api_version": API_VERSION,
                         "probability": round(float(p), 6),
@@ -270,7 +288,11 @@ def metrics():
 
 
 @app.post("/predict", response_model=PredictResponse)
-def predict(req: PredictRequest):
+def predict(req: PredictRequest, request: Request, response: Response):
+    # X-Request-ID : identifiant de la demande chez le client (sinon généré ici), renvoyé
+    # dans la réponse et journalisé avec la prédiction (jointure avec la vérité terrain).
+    base = request.headers.get("x-request-id") or uuid.uuid4().hex
+    response.headers["X-Request-ID"] = base
     with LATENCY.time():
         rows = [i.model_dump() for i in req.instances]
         try:
@@ -278,7 +300,7 @@ def predict(req: PredictRequest):
         except Exception as e:
             raise HTTPException(500, str(e)) from e
         decisions = [int(p >= THRESHOLD) for p in proba]
-        observe(rows, proba, decisions)
+        observe(rows, proba, decisions, request_ids(base, len(rows)))
         return PredictResponse(
             model_version=MODEL_VERSION,
             positive_class=str(cfg.positive_class),
