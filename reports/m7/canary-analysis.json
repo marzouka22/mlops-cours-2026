@@ -1,69 +1,69 @@
 {
-  "timestamp": "2026-12-29T18:03:14+00:00",
+  "timestamp": "2026-12-31T14:52:57+00:00",
   "namespace": "scoring",
   "isvc": "scoring-model",
   "window": "5m",
-  "stable": "scoring-model-predictor-00009",
-  "canary": "scoring-model-predictor-00010",
-  "canary_percent": 10,
-  "decision": "ROLLBACK",
-  "command": "uv run python -m pipelines.gitops rollback",
+  "stable": "scoring-model-predictor-00012",
+  "canary": "scoring-model-predictor-00013",
+  "canary_percent": 50,
+  "decision": "PROMOTE",
+  "command": "uv run python -m pipelines.gitops promote",
   "checks": [
     {
       "check": "observabilité",
-      "status": "FAIL",
-      "detail": "canary non scrapé (up=0) : /metrics absent ou en erreur"
+      "status": "PASS",
+      "detail": "métriques du canary scrapées (up=1)"
     },
     {
       "check": "volume",
-      "status": "WAIT",
-      "detail": "stable 5506 / canary 0 requêtes /predict (minimum 100)"
+      "status": "PASS",
+      "detail": "stable 3025 / canary 2942 requêtes /predict (minimum 100)"
     },
     {
       "check": "erreurs",
-      "status": "WAIT",
+      "status": "PASS",
       "detail": "5xx canary 0.00% (stable 0.00%, max 1.00%)"
     },
     {
       "check": "latence",
-      "status": "WAIT",
-      "detail": "P95 indisponible (pas de trafic sur une révision ?)"
+      "status": "PASS",
+      "detail": "P95 canary 4.8 ms (stable 4.8 ms, max 30 ms)"
     },
     {
       "check": "scores",
-      "status": "WAIT",
-      "detail": "histogramme des scores indisponible"
+      "status": "PASS",
+      "detail": "PSI des scores canary/stable 0.018 (max 0.25)"
     },
     {
       "check": "décisions",
-      "status": "WAIT",
-      "detail": "aucune décision sur une des révisions"
+      "status": "PASS",
+      "detail": "taux de décision positive canary 58.7% vs stable 59.4% (écart -0.8%, max ±10%)"
     }
   ],
   "stats": {
-    "scoring-model-predictor-00009": {
+    "scoring-model-predictor-00012": {
       "model_version": "14",
       "api_version": "2.1.13",
       "threshold": "0.3182",
-      "requests": 5506,
-      "predictions": 5506,
+      "requests": 3025,
+      "predictions": 3025,
       "error_rate": 0.0,
       "p95_ms": 4.8,
-      "positive_rate": 0.5887975530491303,
-      "mean_score": 0.4128016871707295,
+      "positive_rate": 0.594293667362561,
+      "mean_score": 0.4125854000293636,
       "up": 1.0
     },
-    "scoring-model-predictor-00010": {
-      "model_version": null,
-      "api_version": null,
-      "threshold": null,
-      "requests": 0,
-      "predictions": 0,
+    "scoring-model-predictor-00013": {
+      "model_version": "14",
+      "api_version": "2.1.17",
+      "threshold": "0.3182",
+      "requests": 2942,
+      "predictions": 2942,
       "error_rate": 0.0,
-      "p95_ms": null,
-      "positive_rate": null,
-      "mean_score": null,
-      "up": 0.0
+      "p95_ms": 4.8,
+      "positive_rate": 0.5867620751341682,
+      "mean_score": 0.4125451331275094,
+      "up": 1.0
     }
   },
   "queries": {
