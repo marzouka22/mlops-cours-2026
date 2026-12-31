@@ -1,0 +1,76 @@
+# Extension drift-predictions : alertes sur ce que le modèle RÉPOND (sans label) et sur ce
+# qu'il VAUT (vérité terrain différée). Séparées des alertes du Lab 7 (entrées, SLO).
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: prediction-alerts
+  namespace: monitoring
+  labels:
+    release: kube-prom-stack
+spec:
+  groups:
+    - name: scoring.prediction-alerts
+      interval: 30s
+      rules:
+        # Signal précoce : la distribution des scores servis s'écarte de la référence, ou le
+        # taux de refus bouge de plus de 15 points, sur la fenêtre courte ET la longue
+        # (la double fenêtre filtre les pics de quelques minutes).
+        - alert: ScoringPredictionDrift
+          expr: |
+            (
+              max by (model) (ml_prediction_psi{job="prediction-monitor",signal="score",window="15m"})
+                > on (model) group_left () ml_prediction_drift_threshold
+              and
+              max by (model) (ml_prediction_psi{job="prediction-monitor",signal="score",window="60m"})
+                > on (model) group_left () (ml_prediction_drift_threshold / 2)
+            )
+            or
+            (
+              abs(
+                max by (model) (ml_prediction_positive_rate{job="prediction-monitor",window="15m"})
+                - on (model) group_left () ml_prediction_positive_rate_reference
+              ) > 0.15
+            )
+          for: 5m
+          labels:
+            severity: warning
+            team: ml-platform
+          annotations:
+            summary: "Drift des prédictions de {{ $labels.model }}"
+            description: >-
+              Les scores servis (ou le taux de refus) s'écartent de la référence. Signal sans
+              label : la performance réelle n'est pas encore connue.
+            runbook: monitoring/runbooks.md#scoringpredictiondrift
+        # Confirmation : la vérité terrain arrivée montre une perte réelle de qualité.
+        - alert: ScoringPerformanceDegradation
+          expr: |
+            ml_live_labeled_total{job="prediction-monitor"} >= 100
+            and on (model)
+            (
+              ml_live_roc_auc{job="prediction-monitor"} < 0.70
+              or on (model)
+              ml_live_cost_per_decision{job="prediction-monitor"}
+                > on (model) (1.3 * ml_reference_cost_per_decision{job="prediction-monitor"})
+            )
+          for: 5m
+          labels:
+            severity: critical
+            team: ml-platform
+            ct_trigger: "true"
+          annotations:
+            summary: "Performance réelle dégradée pour {{ $labels.model }}"
+            description: >-
+              Sur les demandes dont l'issue est connue, la ROC AUC passe sous 0,70 ou le coût
+              métier par décision dépasse 1,3 fois la référence. Ré-entraînement à lancer.
+            runbook: monitoring/runbooks.md#scoringperformancedegradation
+        # Sans vérité terrain récente, l'alerte de performance est aveugle.
+        - alert: ScoringGroundTruthStale
+          expr: ml_live_label_lag_seconds{job="prediction-monitor"} > 3600
+          for: 15m
+          labels:
+            severity: warning
+            team: ml-platform
+          annotations:
+            summary: "Vérité terrain en retard pour {{ $labels.model }}"
+            description: "Aucun label publié depuis plus d'une heure : la performance réelle n'est plus suivie."
+            runbook: monitoring/runbooks.md#scoringgroundtruthstale

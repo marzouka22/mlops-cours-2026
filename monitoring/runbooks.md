@@ -92,3 +92,65 @@ le drift n'est plus surveillé.
 **Agir** : causes fréquentes : image absente du registry, Secret `s3-credentials` manquant
 dans `monitoring`, Loki ou Pushgateway injoignable, ConfigMap `scoring-drift-reference`
 absente. Relancer à la main : `kubectl create job --from=cronjob/scoring-drift manual-$(date +%s) -n monitoring`.
+
+## ScoringPredictionDrift
+
+*(Extension drift-predictions.)*
+
+**Signification** : la distribution des scores servis s'écarte de la référence (PSI > 0,25
+sur 15 min, confirmé à moitié sur 60 min), ou le taux de refus s'écarte de plus de 15 points
+du taux de référence. Signal **précoce et sans label** : il dit que le modèle répond
+différemment, pas qu'il se trompe.
+
+**Confirmer** :
+
+```promql
+ml_prediction_psi{job="prediction-monitor"}
+ml_prediction_positive_rate{job="prediction-monitor"} - on (model) group_left () ml_prediction_positive_rate_reference
+```
+
+Croiser avec le drift des entrées (`ScoringDataDrift`, Lab 7) : quelles variables bougent ?
+Logs du job : `kubectl logs -n monitoring job/<dernier prediction-monitor>`.
+
+**Agir** :
+- Dérive des entrées expliquée (campagne, nouveau canal) : surveiller la vérité terrain qui
+  arrive (`ml_live_*`) avant tout ré-entraînement.
+- Changement de modèle récent (canary) : comparer les révisions (`canary_analysis.py`).
+- Fausse alerte probable : fenêtre peu remplie (`ml_prediction_window_rows`) ou trafic
+  atypique de quelques minutes ; ne pas ré-entraîner sur ce seul signal.
+
+## ScoringPerformanceDegradation
+
+*(Extension drift-predictions.)* Critique, `ct_trigger="true"`.
+
+**Signification** : sur au moins 100 demandes dont l'issue est connue (vérité terrain jointe
+par `request_id`), la ROC AUC réelle passe sous 0,70 (seuil de promotion de `dataset.yaml`) ou
+le coût métier par décision dépasse 1,3 fois la référence (`reference_meta.json`).
+
+**Confirmer** :
+
+```promql
+ml_live_roc_auc{job="prediction-monitor"}
+ml_live_cost_per_decision{job="prediction-monitor"} / on (model) ml_reference_cost_per_decision
+ml_live_labeled_total{job="prediction-monitor"}
+```
+
+**Agir** :
+- Lancer le ré-entraînement du Lab 6 (webhook CT : `CT_WEBHOOK_URL` du job, ou
+  `trigger_ct.py`), sur des données qui incluent la période récente étiquetée.
+- La gate de promotion décide : si le challenger ne bat pas le champion, garder le champion
+  et escalader (le problème vient peut-être des données, pas du modèle).
+- Mettre à jour la référence (`make_reference.py`) après chaque nouveau champion.
+
+## ScoringGroundTruthStale
+
+*(Extension drift-predictions.)*
+
+**Signification** : aucun label publié depuis plus d'une heure (dans la démo ; en production,
+le retard normal se compte en semaines et le seuil doit suivre).
+
+**Confirmer** : `ml_live_label_lag_seconds` ; liste des fichiers
+`s3://monitoring/ground-truth/` (filer :8888) ; processus `ground_truth.py --watch` actif ?
+
+**Agir** : relancer la publication de la vérité terrain ; tant qu'elle manque, seule
+l'alerte `ScoringPredictionDrift` protège le service.
