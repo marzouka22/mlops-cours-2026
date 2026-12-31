@@ -1,30 +1,30 @@
 # Analyse du canary
 
-- Date : 2026-12-29T18:03:14+00:00 · fenêtre `5m` · ISVC `scoring-model` (namespace `scoring`)
-- Trafic canary : 10 %
-- **Décision : ROLLBACK** → `uv run python -m pipelines.gitops rollback`
+- Date : 2026-12-31T14:52:57+00:00 · fenêtre `5m` · ISVC `scoring-model` (namespace `scoring`)
+- Trafic canary : 50 %
+- **Décision : PROMOTE** → `uv run python -m pipelines.gitops promote`
 
 | Mesure | Stable | Canary |
 |---|---|---|
-| Révision | `scoring-model-predictor-00009` | `scoring-model-predictor-00010` |
-| model_version | 14 | — |
-| api_version | 2.1.13 | — |
-| threshold | 0.3182 | — |
-| requests | 5506 | 0 |
-| predictions | 5506 | 0 |
+| Révision | `scoring-model-predictor-00012` | `scoring-model-predictor-00013` |
+| model_version | 14 | 14 |
+| api_version | 2.1.13 | 2.1.17 |
+| threshold | 0.3182 | 0.3182 |
+| requests | 3025 | 2942 |
+| predictions | 3025 | 2942 |
 | error_rate | 0.000 | 0.000 |
-| p95_ms | 4.800 | — |
-| positive_rate | 0.589 | — |
-| mean_score | 0.413 | — |
+| p95_ms | 4.800 | 4.800 |
+| positive_rate | 0.594 | 0.587 |
+| mean_score | 0.413 | 0.413 |
 
 | Garde-fou | Statut | Détail |
 |---|---|---|
-| observabilité | FAIL | canary non scrapé (up=0) : /metrics absent ou en erreur |
-| volume | WAIT | stable 5506 / canary 0 requêtes /predict (minimum 100) |
-| erreurs | WAIT | 5xx canary 0.00% (stable 0.00%, max 1.00%) |
-| latence | WAIT | P95 indisponible (pas de trafic sur une révision ?) |
-| scores | WAIT | histogramme des scores indisponible |
-| décisions | WAIT | aucune décision sur une des révisions |
+| observabilité | PASS | métriques du canary scrapées (up=1) |
+| volume | PASS | stable 3025 / canary 2942 requêtes /predict (minimum 100) |
+| erreurs | PASS | 5xx canary 0.00% (stable 0.00%, max 1.00%) |
+| latence | PASS | P95 canary 4.8 ms (stable 4.8 ms, max 30 ms) |
+| scores | PASS | PSI des scores canary/stable 0.018 (max 0.25) |
+| décisions | PASS | taux de décision positive canary 58.7% vs stable 59.4% (écart -0.8%, max ±10%) |
 
 Requêtes PromQL :
 
